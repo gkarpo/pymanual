@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Modules from Linux system packages that ship without `RECORD` and
+  `top_level.txt` now resolve through their own distribution when its name differs
+  from the module's. With Debian's and Ubuntu's `python3-markdown-it`, for example,
+  `markdown_it` returned `https://pypi.org/project/markdown_it/`, which doesn't
+  exist, instead of the `markdown-it-py` docs. Run `pymanual --clear-cache` once
+  to drop wrong URLs cached by earlier versions.
+
 ## [1.2.0] - 2026-11-11
 
 ### Added
@@ -89,6 +100,7 @@ Initial release.
 - `resolve_doc_url()` library entry point.
 - On-disk LRU cache, 100 entries, at `$XDG_CACHE_HOME/pymanual/cache.json`.
 
+[Unreleased]: https://github.com/gkarpo/pymanual/compare/v1.2.0...HEAD
 [1.2.0]: https://github.com/gkarpo/pymanual/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gkarpo/pymanual/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/gkarpo/pymanual/releases/tag/v1.0.0

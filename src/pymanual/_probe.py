@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import sysconfig
 import traceback
@@ -87,13 +88,65 @@ def _locate(name: str) -> Any:
 def _distribution_for(top_level: str) -> Optional[str]:
     """The installed distribution providing import name ``top_level``, if known."""
     lookup = getattr(metadata, "packages_distributions", None)  # Python 3.10+
-    if lookup is None:
-        return None
-    try:
-        dists = lookup().get(top_level)
-    except Exception:
-        return None
-    return dists[0] if dists else None
+    if lookup is not None:
+        try:
+            dists = lookup().get(top_level)
+        except Exception:
+            dists = None
+        if dists:
+            return dists[0]
+    if _read_metadata(top_level) is not None:
+        return top_level
+    return _infer_distribution(top_level)
+
+
+def _normalize(name: str) -> str:
+    """PEP 503 normalisation, so ``markdown_it`` and ``Markdown.It`` compare equal."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _infer_distribution(top_level: str) -> Optional[str]:
+    """Match ``top_level`` to a distribution that doesn't list its files.
+
+    Debian and Ubuntu ship some distributions with neither ``RECORD`` nor
+    ``top_level.txt``, which leaves ``packages_distributions`` blind to them:
+    ``markdown_it`` is importable, but nothing ties it to ``markdown-it-py``.
+    Two things still do: an entry point that refers to the module, or a name
+    that differs only by a ``py``/``python`` affix.
+
+    Distributions that do list their files are never considered, since the
+    list already says they don't provide this module. Neither is a tie: no
+    answer is better than another project's docs.
+    """
+    name = _normalize(top_level)
+    affixed = {
+        name + "-py",
+        name + "-python",
+        "py-" + name,
+        "py" + name,
+        "python-" + name,
+    }
+    by_entry_point = set()
+    by_affix = set()
+    for dist in metadata.distributions():
+        try:
+            if dist.files is not None or dist.read_text("top_level.txt"):
+                continue
+            dist_name = dist.metadata["Name"]
+            modules = {ep.value.split(":")[0].split(".")[0].strip() for ep in dist.entry_points}
+        except Exception:
+            continue  # One broken distribution mustn't hide the others.
+        if not dist_name:
+            continue
+        if top_level in modules:
+            by_entry_point.add(dist_name)
+        if _normalize(dist_name) in affixed:
+            by_affix.add(dist_name)
+
+    for matches in (by_entry_point, by_affix):
+        if len(matches) == 1:
+            return matches.pop()
+    return None
 
 
 def _read_metadata(dist_name: str) -> Optional[Dict[str, Any]]:

@@ -449,3 +449,67 @@ def test_parent_package_raising_in_target_propagates(target_env):
     target_env.write("tbrokenpkg/leaf.py")
     with pytest.raises(RuntimeError, match="broken parent"):
         resolve_doc_url("tbrokenpkg.leaf", network=False, use_cache=False, python=target_env.python)
+
+
+# --------------------------------------------------------------------------
+# Distributions installed without a file list
+#
+# Debian and Ubuntu ship some dist-info directories with neither RECORD nor
+# top_level.txt, so packages_distributions() can't say which modules they
+# provide. The probe then looks for other evidence among those distributions.
+# --------------------------------------------------------------------------
+
+
+def _write_dist(target_env, dist_name: str, **files: str) -> None:
+    """Install metadata for ``dist_name``; ``files`` adds e.g. ``RECORD="..."``."""
+    dist_info = f"{dist_name.replace('-', '_')}-1.0.dist-info"
+    target_env.write(
+        f"{dist_info}/METADATA",
+        f"Metadata-Version: 2.1\nName: {dist_name}\nVersion: 1.0\n"
+        f"Project-URL: Documentation, https://{dist_name}.example/\n",
+    )
+    for filename, body in files.items():
+        target_env.write(f"{dist_info}/{filename.replace('__', '.')}", body)
+
+
+def _resolve_in(target_env, name: str) -> str:
+    return resolve_doc_url(name, network=False, use_cache=False, python=target_env.python)
+
+
+def test_bare_distribution_found_by_its_entry_points(target_env):
+    target_env.write("tbareep/__init__.py")
+    _write_dist(
+        target_env, "unrelated-name", entry_points__txt="[console_scripts]\nrun = tbareep.cli:main\n"
+    )
+    assert _resolve_in(target_env, "tbareep") == "https://unrelated-name.example/"
+
+
+@pytest.mark.parametrize(
+    ("module", "dist_name"),
+    [("tbare_one", "tbare-one-py"), ("tbaretwo", "pytbaretwo"), ("tbarethree", "python-tbarethree")],
+)
+def test_bare_distribution_found_by_python_affix(target_env, module, dist_name):
+    target_env.write(f"{module}/__init__.py")
+    _write_dist(target_env, dist_name)
+    assert _resolve_in(target_env, module) == f"https://{dist_name}.example/"
+
+
+def test_bare_distribution_with_the_same_name_wins(target_env):
+    target_env.write("tbaresame/__init__.py")
+    _write_dist(target_env, "tbaresame")
+    _write_dist(target_env, "tbaresame-py")
+    assert _resolve_in(target_env, "tbaresame") == "https://tbaresame.example/"
+
+
+def test_distribution_with_a_file_list_is_never_guessed(target_env):
+    """Its RECORD says what it provides, and this module isn't in it."""
+    target_env.write("tlisted/__init__.py")
+    _write_dist(target_env, "tlisted-py", RECORD="something_else/__init__.py,,\n")
+    assert _resolve_in(target_env, "tlisted") == "https://pypi.org/project/tlisted/"
+
+
+def test_ambiguous_bare_distributions_are_not_guessed(target_env):
+    target_env.write("tambig/__init__.py")
+    _write_dist(target_env, "tambig-py")
+    _write_dist(target_env, "python-tambig")
+    assert _resolve_in(target_env, "tambig") == "https://pypi.org/project/tambig/"

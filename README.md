@@ -138,6 +138,8 @@ Strict order — the first step that yields a result wins. Every lookup (`find_s
 
 Import-name vs distribution-name mismatches (e.g. `yaml` → `PyYAML`) from step 4 are handled via `importlib.metadata.packages_distributions()`.
 
+Some Linux system packages ship a distribution without the file lists (`RECORD`, `top_level.txt`) that mapping relies on. For those only, if no distribution shares the module's name, `pymanual` matches one whose entry points refer to the module, then one whose name differs only by a `py`/`python` prefix or suffix: `markdown_it` → `markdown-it-py`, `cairo` → `pycairo`. If more than one matches, it doesn't guess.
+
 ### Modules are never imported
 
 Resolving a name does not run that module's code. `pymanual` locates modules with `find_spec` rather than importing them, so `pymanual foo` will not execute whatever `foo.py` happens to be sitting in your working directory.
