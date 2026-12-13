@@ -1,6 +1,6 @@
 [project]
 name = "pymanual"
-version = "1.2.0"
+version = "1.2.1"
 description = "Resolve the documentation URL for any Python module or PyPI distribution name."
 readme = "README.md"
 authors = [
